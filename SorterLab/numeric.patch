@@ -1,0 +1,32 @@
+--- a/sqlite3.c
++++ b/sqlite3.c
+@@ -107391,10 +107391,25 @@
+   const u8 * const p1 = (const u8 * const)pKey1;
+   const u8 * const p2 = (const u8 * const)pKey2;
+   if( p1[1]==6 || p2[1]==6 ){
+-    /* 64-bit integer values cannot be represented exactly by a double so
+-    ** must be handled by the generalized comparison function. */
+-    return vdbeSorterCompare(pTask,
+-       pbKey2Cached, pKey1,nKey1, pKey2,nKey2);
++    int res;
++    KeyInfo *pInfo = pTask->pSorter->pKeyInfo;
++    /* Never round a 64-bit integer to double. */
++    if( p1[1]!=7 && p2[1]!=7 ){
++      return vdbeSorterCompareInt(pTask, pbKey2Cached,
++          pKey1, nKey1, pKey2, nKey2);
++    }
++    if( p1[1]==6 ){
++      res = sqlite3IntFloatCompare((i64)sqlite3Get8byte(p1+p1[0]),
++                                   vdbeSorterGetReal(p2));
++    }else{
++      res = -sqlite3IntFloatCompare((i64)sqlite3Get8byte(p2+p2[0]),
++                                    vdbeSorterGetReal(p1));
++    }
++    if( res==0 && pInfo->nKeyField>1 ){
++      return vdbeSorterCompareTail(pTask, pbKey2Cached,
++          pKey1, nKey1, pKey2, nKey2);
++    }
++    return (pInfo->aSortFlags[0] & KEYINFO_ORDER_DESC) ? -res : res;
+   }else{
+     double r1 = vdbeSorterGetReal(p1);
+     double r2 = vdbeSorterGetReal(p2);
